@@ -1,0 +1,10 @@
+{
+  "name": "asm-whatsapp-backend",
+  "version": "1.0.0",
+  "description": "ASM WhatsApp Center backend - Meta WhatsApp Cloud API bridge (zero dependencies)",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "test": "node test.js" },
+  "engines": { "node": ">=22.13" },
+  "license": "UNLICENSED",
+  "author": "عصام ماجد رشاد حمود المليكي"
+}
