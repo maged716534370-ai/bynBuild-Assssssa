@@ -25,6 +25,8 @@ dependencies:
   encrypt: ^5.0.3
   google_sign_in: ^6.2.1
   google_sign_in_android: '>=6.1.22 <6.2.0'
+  speech_to_text: ^7.0.0
+  flutter_tts: ^4.2.0
   mobile_scanner: '>=5.2.3 <6.0.0'
 
 flutter:

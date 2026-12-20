@@ -4,6 +4,7 @@ import 'package:crypto/crypto.dart';
 import 'package:intl/intl.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
+import 'pin_guard.dart';
 import 'sync_schema.dart';
 
 typedef Rw = Map<String, Object?>;
@@ -21,7 +22,7 @@ String today() => DateFormat('yyyy-MM-dd', 'en').format(DateTime.now());
 String nowStr() => DateFormat('yyyy-MM-dd HH:mm:ss', 'en').format(DateTime.now());
 double nz(Object? v) => v is num ? v.toDouble() : (double.tryParse('${v ?? ''}') ?? 0);
 double r4(double v) => (v * 10000).round() / 10000;
-String hashPin(String pin) => pin.isEmpty ? '' : sha256.convert(utf8.encode('asm|$pin')).toString();
+String hashPin(String pin) => PinGuard.hash(pin);
 
 String fmt(num v, [int? d]) {
   d ??= Cfg.num('decimals', 2).toInt();

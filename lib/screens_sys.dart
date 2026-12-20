@@ -6,6 +6,9 @@ import 'package:flutter/rendering.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import 'package:printing/printing.dart';
+import 'ai_chat.dart';
+import 'ai_fab.dart';
+import 'ai_voice.dart';
 import 'analytics.dart';
 import 'db.dart';
 import 'engine.dart';
@@ -133,45 +136,118 @@ class _ReportViewState extends State<ReportView> {
 // ───────────────────────── ASM AI ─────────────────────────
 class AiScreen extends StatefulWidget {
   final String? initial;
-  const AiScreen({super.key, this.initial});
+  final bool sheet; // نافذة مصغّرة من الزر العائم
+  const AiScreen({super.key, this.initial, this.sheet = false});
   @override
   State<AiScreen> createState() => _AiState();
 }
 
-class _Msg {
-  final bool me;
-  final String text;
-  final AiAction? action;
-  bool done = false;
-  _Msg(this.me, this.text, {this.action});
-}
-
 class _AiState extends State<AiScreen> {
   final input = TextEditingController();
-  final msgs = <_Msg>[];
+  final scroll = ScrollController();
   bool busy = false;
+  List<AiMsg> get msgs => AiChat.msgs;
 
   @override
   void initState() {
     super.initState();
-    if (widget.initial != null) _send(widget.initial!);
+    AiVoice.state.addListener(_vs);
+    WidgetsBinding.instance.addPostFrameCallback((_) => aiOpen.value = true);
+    AiChat.load().then((_) {
+      if (mounted) setState(() {});
+      if (widget.initial != null) _send(widget.initial!);
+    });
   }
 
-  Future<void> _send(String q) async {
+  @override
+  void dispose() {
+    AiVoice.state.removeListener(_vs);
+    WidgetsBinding.instance.addPostFrameCallback((_) => aiOpen.value = false);
+    AiVoice.stopListening();
+    AiVoice.stopSpeaking();
+    input.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
+
+  void _vs() {
+    if (mounted) setState(() {});
+  }
+
+  void _down() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (scroll.hasClients) scroll.animateTo(scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+      });
+
+  Future<void> _send(String q, {bool byVoice = false}) async {
     if (q.trim().isEmpty) return;
     setState(() {
-      msgs.add(_Msg(true, q));
       busy = true;
     });
+    await AiChat.add(AiMsg(true, q));
     input.clear();
+    String? reply;
     try {
       final r = await AiEngine.ask(q);
-      msgs.add(_Msg(false, r.text, action: r.action));
+      reply = r.text;
+      await AiChat.add(AiMsg(false, r.text, action: r.action));
       if (r.nav != null) await _nav(r.nav!);
     } catch (e) {
-      msgs.add(_Msg(false, errMsg(e)));
+      reply = errMsg(e);
+      await AiChat.add(AiMsg(false, reply));
     }
     if (mounted) setState(() => busy = false);
+    _down();
+    // قراءة الرد صوتيًا إذا سُئل بالصوت أو فُعّلت القراءة، ثم متابعة الاستماع في وضع المحادثة المستمرة
+    if (mounted && (byVoice || Cfg.on('voice_speak', false))) {
+      await AiVoice.speak(reply);
+      if (mounted && byVoice && Cfg.on('voice_continuous', false)) await _mic();
+    }
+  }
+
+  Future<void> _mic() async {
+    if (AiVoice.state.value == VoiceState.listening) {
+      await AiVoice.stopListening();
+      return;
+    }
+    final ok = await AiVoice.listen((text, done) {
+      if (!mounted) return;
+      input.text = text;
+      if (done && text.trim().isNotEmpty) {
+        if (Cfg.on('voice_autosend', true)) {
+          _send(text, byVoice: true);
+        }
+      }
+    });
+    if (!ok && mounted) toast(context, t('التعرف على الصوت غير متاح أو لم تمنح إذن الميكروفون.|Speech recognition unavailable or microphone permission denied.'), err: true);
+  }
+
+  Future<void> _voiceSettings() async {
+    final voices = await AiVoice.voices();
+    if (!mounted) return;
+    await showModalBottomSheet(
+        context: context,
+        builder: (c) => StatefulBuilder(
+            builder: (c, set) => SafeArea(
+                    child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(12), children: [
+                  SwitchListTile(title: Text(t('قراءة الردود صوتيًا دائمًا|Always read replies aloud')), value: Cfg.on('voice_speak', false), onChanged: (v) async { await Cfg.set('voice_speak', v ? '1' : '0'); set(() {}); }),
+                  SwitchListTile(title: Text(t('إرسال تلقائي بعد انتهاء الكلام|Auto-send after speech')), value: Cfg.on('voice_autosend', true), onChanged: (v) async { await Cfg.set('voice_autosend', v ? '1' : '0'); set(() {}); }),
+                  SwitchListTile(title: Text(t('محادثة صوتية مستمرة|Continuous voice chat')), value: Cfg.on('voice_continuous', false), onChanged: (v) async { await Cfg.set('voice_continuous', v ? '1' : '0'); set(() {}); }),
+                  SwitchListTile(title: Text(t('تفضيل التعرف دون إنترنت (يلزم حزمة عربية على الجهاز)|Prefer on-device recognition (needs Arabic pack)')), value: Cfg.on('voice_ondevice', false), onChanged: (v) async { await Cfg.set('voice_ondevice', v ? '1' : '0'); set(() {}); }),
+                  ListTile(title: Text(t('سرعة القراءة|Speech rate')), subtitle: Slider(min: 0.2, max: 1.0, value: Cfg.num('tts_rate', 0.5).clamp(0.2, 1.0).toDouble(), onChanged: (v) async { await Cfg.set('tts_rate', v.toStringAsFixed(2)); set(() {}); })),
+                  ListTile(title: Text(t('مستوى الصوت|Volume')), subtitle: Slider(min: 0.1, max: 1.0, value: Cfg.num('tts_volume', 1.0).clamp(0.1, 1.0).toDouble(), onChanged: (v) async { await Cfg.set('tts_volume', v.toStringAsFixed(2)); set(() {}); })),
+                  if (voices.isNotEmpty)
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: drop(t('الصوت|Voice'), Cfg.get('tts_voice'), [['', t('الافتراضي|Default')], for (final v in voices) [v['name'] ?? '', v['name'] ?? '']], (v) async { await Cfg.set('tts_voice', v ?? ''); set(() {}); }))
+                  else
+                    ListTile(title: Text(t('لا أصوات عربية مثبّتة على الجهاز؛ ثبّت صوتًا عربيًا من إعدادات النظام (تحويل النص إلى كلام).|No Arabic voices installed; install one in system text-to-speech settings.'))),
+                  ListTile(leading: const Icon(Icons.play_arrow), title: Text(t('تجربة الصوت|Test voice')), onTap: () => AiVoice.speak(t('مرحبًا، أنا مساعد إيه إس إم. المبلغ 50000 ريال.|Hello, I am ASM assistant.'))),
+                ]))));
+  }
+
+  Widget _stateChip() {
+    final s = AiVoice.state.value;
+    if (s == VoiceState.idle && !busy) return const SizedBox.shrink();
+    final txt = busy ? t('يفكّر…|Thinking…') : s == VoiceState.listening ? t('يستمع…|Listening…') : s == VoiceState.speaking ? t('يتحدث…|Speaking…') : t('يفكّر…|Thinking…');
+    return Padding(padding: const EdgeInsets.all(4), child: Chip(avatar: Icon(busy ? Icons.hourglass_top : s == VoiceState.listening ? Icons.mic : Icons.volume_up, size: 16), label: Text(txt)));
   }
 
   Future<void> _nav(String n) async {
@@ -179,7 +255,7 @@ class _AiState extends State<AiScreen> {
       final id = n.substring(4);
       final m = mods.where((e) => e.id == id && e.build != null).toList();
       if (m.isEmpty || !can(m.first.perm)) {
-        msgs.add(_Msg(false, t('لا تملك صلاحية لفتح هذه الشاشة أو الوحدة غير متاحة.|No permission or module unavailable.')));
+        await AiChat.add(AiMsg(false, t('لا تملك صلاحية لفتح هذه الشاشة أو الوحدة غير متاحة.|No permission or module unavailable.')));
         return;
       }
       if (mounted) await go(context, m.first.build!());
@@ -202,15 +278,36 @@ class _AiState extends State<AiScreen> {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final listening = AiVoice.state.value == VoiceState.listening;
     return Scaffold(
-      appBar: AppBar(title: const Text('ASM AI')),
+      appBar: AppBar(
+          title: const Text('ASM AI'),
+          automaticallyImplyLeading: !widget.sheet,
+          actions: [
+            if (AiVoice.state.value == VoiceState.speaking) IconButton(icon: const Icon(Icons.stop_circle), tooltip: t('إيقاف القراءة|Stop reading'), onPressed: AiVoice.stopSpeaking),
+            IconButton(icon: const Icon(Icons.tune), tooltip: t('إعدادات الصوت|Voice settings'), onPressed: _voiceSettings),
+            IconButton(
+                icon: const Icon(Icons.add_comment),
+                tooltip: t('محادثة جديدة (تحذف السجل)|New chat (clears history)'),
+                onPressed: () async {
+                  if (msgs.isEmpty || await ask(context, t('حذف سجل المحادثة من هذا الجهاز؟|Delete chat history from this device?'))) {
+                    await AiChat.clear();
+                    if (mounted) setState(() {});
+                  }
+                }),
+            if (widget.sheet)
+              IconButton(icon: const Icon(Icons.open_in_full), tooltip: t('توسيع|Expand'), onPressed: () {
+                Navigator.of(context).pop();
+                openAiFull();
+              }),
+          ]),
       body: Column(children: [
         Padding(padding: const EdgeInsets.all(8), child: Text(t('المساعد يعمل محليًا دون إنترنت ولا يرسل بياناتك لأي جهة. أذكر مصدر كل رقم وفترته، وألتزم بصلاحياتك، ولا تُنفَّذ أي عملية مالية قبل المعاينة وتأكيدك الصريح.|Works locally offline and sends nothing out. Every figure cites its source and period, respects your permissions, and no financial action runs without preview and your explicit confirmation.'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))),
         Expanded(
-            child: ListView(padding: const EdgeInsets.all(10), children: [
+            child: ListView(controller: scroll, padding: const EdgeInsets.all(10), children: [
           if (msgs.isEmpty)
             Wrap(spacing: 8, children: [
-              for (final s in [t('كيف كانت تجارتي اليوم؟|Today summary'), t('من أكثر عميل عليه دين؟|Top debtors'), t('ما أكثر منتج ربحًا؟|Most profitable product'), t('ما الأصناف التي ستنفد؟|What will run out?'), t('لماذا انخفض الربح؟ قارن بالشهر السابق|Compare with last month'), t('ابحث عن الأخطاء|Scan for errors')])
+              for (final s in [t('كيف كانت تجارتي اليوم؟|Today summary'), t('من أكثر عميل عليه دين؟|Top debtors'), t('ما أكثر منتج ربحًا؟|Most profitable product'), t('ما الأصناف التي ستنفد؟|What will run out?'), t('لماذا انخفض الربح؟ قارن بالشهر السابق|Compare with last month'), t('ابحث عن الأخطاء|Scan for errors'), t('ما هو ميزان المراجعة؟|What is a trial balance?'), t('ماذا تستطيع أن تفعل؟|What can you do?')])
                 ActionChip(label: Text(s), onPressed: () => _send(s)),
             ]),
           for (final m in msgs)
@@ -223,6 +320,7 @@ class _AiState extends State<AiScreen> {
                     decoration: BoxDecoration(color: m.me ? cs.primaryContainer : cs.surfaceContainerHighest, borderRadius: BorderRadius.circular(12)),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       SelectableText(m.text),
+                      if (!m.me) Align(alignment: AlignmentDirectional.centerEnd, child: InkWell(onTap: () => AiVoice.speak(m.text), child: const Padding(padding: EdgeInsets.all(2), child: Icon(Icons.volume_up, size: 16)))),
                       if (m.action != null) ...[
                         const Divider(),
                         for (final d in m.action!.details) Text(d),
@@ -239,7 +337,12 @@ class _AiState extends State<AiScreen> {
                     ]))),
           if (busy) const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator()),
         ])),
+        _stateChip(),
         SafeArea(child: Padding(padding: const EdgeInsets.all(8), child: Row(children: [
+          IconButton(
+              icon: Icon(listening ? Icons.mic : Icons.mic_none, color: listening ? Colors.red : null),
+              tooltip: t('تحدّث|Speak'),
+              onPressed: busy ? null : _mic),
           Expanded(child: TextField(controller: input, onSubmitted: _send, decoration: InputDecoration(hintText: t('اسأل أو اكتب أمرًا...|Ask or type a command...'), border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))), isDense: true))),
           IconButton(icon: const Icon(Icons.send), onPressed: () => _send(input.text)),
         ]))),

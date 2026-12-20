@@ -15,14 +15,23 @@ const kPackageName = 'com.asm.accountant.asm_accountant';
 const kSha1 = 'FD:3B:62:44:07:FA:43:26:9A:01:5B:DC:80:40:19:66:D3:2D:77:9F';
 
 class GoogleSync {
-  static final GoogleSignIn _gsi = GoogleSignIn(scopes: ['email', 'https://www.googleapis.com/auth/drive.appdata']);
+  /// معرّف عميل Web يضعه المطوّر وقت البناء ليصدر id_token يتحقق منه الخادم المركزي. ليس سرًّا؛ لا يوجد secret للخادم في التطبيق.
+  static const _serverClientId = String.fromEnvironment('ASM_GOOGLE_SERVER_CLIENT_ID');
+  static final GoogleSignIn _gsi = GoogleSignIn(scopes: ['email', 'https://www.googleapis.com/auth/drive.appdata'], serverClientId: _serverClientId.isEmpty ? null : _serverClientId);
+
+  /// رمز هوية Google للحساب الحالي (للخادم المركزي)، أو null إن لم يُضبط serverClientId.
+  static Future<String?> idToken() async {
+    final a = user ?? _gsi.currentUser;
+    if (a == null) return null;
+    return (await a.authentication).idToken;
+  }
   static GoogleSignInAccount? user;
 
   static String explain(Object e) {
     if (e is PlatformException) {
       final m = '${e.code} ${e.message}';
       if (m.contains('ApiException: 10') || m.contains('DEVELOPER_ERROR') || m.contains('sign_in_failed')) {
-        return t('فشل تسجيل الدخول: عميل OAuth غير مطابق للحزمة/البصمة. راجع شاشة Google (الحزمة وSHA-1 الصحيحان) ثم أعد المحاولة.|Sign-in failed: OAuth client does not match package/SHA-1. See the Google screen.');
+        return t('تعذر تسجيل الدخول بـ Google الآن، فالخدمة قيد التهيئة من المطوّر. تابع العمل محليًا وجرّب لاحقًا أو تواصل مع الدعم.|Google sign-in is unavailable right now (the developer is still configuring it). Keep working locally, try later, or contact support.');
       }
       if (m.contains('12501') || m.contains('sign_in_canceled')) return t('أُلغي تسجيل الدخول.|Sign-in cancelled.');
       if (m.contains('network')) return t('لا يوجد اتصال بالإنترنت.|No internet connection.');

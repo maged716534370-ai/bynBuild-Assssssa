@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'db.dart';
+import 'ai_kb.dart';
 import 'ai_nlu.dart';
 import 'ai_skills.dart';
 import 'engine.dart';
@@ -789,6 +790,12 @@ class AiEngine {
   /// محلي أولًا؛ إن لم يفهم المساعد المحلي السؤال وكان الإنترنت متاحًا يُسأل الذكاء الخارجي، وعند تعذره يبقى الرد المحلي.
   static Future<AiReply> ask(String raw) async {
     if (!can('ai')) return AiSkills.deny('ai');
+    // 0) أسئلة المفاهيم/الدردشة/الاستخدام من قاعدة المعرفة المحلية (لا اختراع: لا مطابقة = ننتقل للبيانات)
+    final kb = AiKb.match(raw);
+    if (kb.isNotEmpty && AiNlu.actionOf(raw) == null && (AiKb.isConceptual(raw) || kb.first.entry.kind == 'chat' || AiNlu.classify(raw).$1 == null)) {
+      final k = kb.first.entry;
+      return AiReply('${k.answer}\n\n📚 ${t('المصدر: قاعدة معرفة ASM المحلية (لا بيانات شركتك)|Source: ASM local knowledge base (not your company data)')}');
+    }
     // 1) مهارات محلية جديدة (فهم عربي + صلاحيات + مصدر وفترة)
     final sk = await AiSkills.answer(raw);
     if (sk != null) return sk;
@@ -799,6 +806,9 @@ class AiEngine {
     if (!can('finance') && has(qn, ['ربح', 'ارباح', 'الصندوق', 'الصناديق', 'البنك', 'السيوله', 'profit', 'cash'])) return AiSkills.deny('finance');
     // 3) المساعد المحلي القديم (يحفظ كل المزايا السابقة)
     final r = await _local(raw);
+    if (r.fallback && !AiOnline.allowed) {
+      return AiReply('${t('لا أعرف إجابة هذا السؤال، ولن أخترع معلومة. جرّب صياغة أخرى أو اسألني عن|I do not know this and will not make something up. Try rephrasing, or ask about')}: ${AiKb.topics}.\n\n${r.text}', fallback: true);
+    }
     if (!r.fallback || !AiOnline.allowed) return r;
     final o = await AiOnline.ask(raw);
     if (o == null) return AiReply('${r.text}\n\n${t('(تعذر الاتصال بالذكاء الخارجي — هذا رد المساعد المحلي)|(External AI unreachable — local assistant reply)')}');

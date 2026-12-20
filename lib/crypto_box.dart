@@ -97,11 +97,12 @@ class CryptoBox {
 /// تخزين الأسرار في Android Keystore (عبر flutter_secure_storage) بدل جدول الإعدادات النصي.
 class Vault {
   static const _s = FlutterSecureStorage();
-  static const keys = ['backup_pass', 'sync_pass'];
+  static const keys = ['backup_pass', 'sync_pass', 'central_token'];
   static final Map<String, String> _c = {};
   static bool failed = false;
 
   static String get(String k) => _c[k] ?? '';
+  static String get token => get('central_token');
 
   static Future<void> load() async {
     for (final k in keys) {

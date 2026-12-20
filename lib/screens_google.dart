@@ -134,18 +134,7 @@ class _GoogleState extends State<GoogleScreen> {
         )),
         if (linked) ..._syncSection(owner),
         if (linked) ..._backupSection(owner),
-        section(context, t('إعداد Google Cloud (مرة واحدة)|Google Cloud setup (once)')),
-        Card(
-            child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(t('لا يعمل تسجيل الدخول وDrive إلا بعد إنشاء عميل OAuth خاص بك:|Sign-in and Drive only work after you create your own OAuth client:')),
-                  const SizedBox(height: 6),
-                  Text(t('1) console.cloud.google.com ← مشروع جديد ← فعّل Google Drive API.\n2) شاشة الموافقة OAuth: External وأضف بريدك مستخدمًا تجريبيًا.\n3) Credentials ← OAuth client ID ← Android.\n4) أدخل الحزمة وSHA-1 (بصمة المفتاح الذي وقّعت به التطبيق فعليًا).\n5) ثبّت التطبيق وسجّل الدخول.|1) console.cloud.google.com → new project → enable Google Drive API.\n2) OAuth consent: External, add yourself as test user.\n3) Credentials → OAuth client ID → Android.\n4) Enter package + SHA-1 of the key your app is actually signed with.\n5) Install and sign in.'), style: const TextStyle(height: 1.6)),
-                  const SizedBox(height: 8),
-                  _copyRow(context, t('اسم الحزمة|Package'), kPackageName),
-                  _copyRow(context, 'SHA-1 (debug المضمَّن)', kSha1),
-                ]))),
+        // إعداد Google Cloud صار في بوابة المطوّر (لا يظهر للعميل).
         Padding(padding: const EdgeInsets.all(8), child: Text(t('البيانات تُخزَّن في مجلد التطبيق الخاص appDataFolder على Drive: لا يظهر في ملفاتك ولا يصل إليه غير هذا التطبيق، وكلها مشفرة (AES-256-GCM).|Data lives in the app-private appDataFolder on Drive: hidden from your files, only this app can read it, all AES-256-GCM encrypted.'), style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))),
       ]),
     );

@@ -8,6 +8,7 @@ import 'screens_biz.dart';
 import 'screens_fin.dart';
 import 'screens_sys.dart';
 import 'screens_trade.dart';
+import 'dev_portal.dart';
 import 'ui_kit.dart';
 
 const kOwner = 'عصام ماجد رشاد حمود المليكي';
@@ -49,6 +50,7 @@ class AboutScreen extends StatelessWidget {
         const Center(child: Text('ASM Arabic Accountant')),
         Center(child: Padding(padding: const EdgeInsets.all(6), child: Text(t('ASM المحاسب الشامل — عملاق التجارة وإدارة الأعمال|ASM — Complete trade & business management'), textAlign: TextAlign.center))),
         Center(child: Text('${t('الإصدار|Version')}: $kVersion', style: TextStyle(color: Theme.of(context).hintColor))),
+        ListTile(dense: true, leading: const Icon(Icons.gavel), title: Text(t('الشروط والأحكام|Terms & conditions')), trailing: const Icon(Icons.chevron_left), onTap: () => go(context, const TermsScreen())),
         section(context, t('المطور وصاحب الحقوق|Developer & rights holder')),
         Card(
             child: Column(children: [

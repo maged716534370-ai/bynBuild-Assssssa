@@ -1,6 +1,7 @@
 // © 2026 عصام ماجد رشاد حمود المليكي — ASM المحاسب العربي | ASM Arabic Accountant. جميع الحقوق محفوظة.
 import 'package:flutter/material.dart';
 import 'db.dart';
+import 'screens_account.dart';
 import 'screens_biz.dart';
 import 'screens_extra.dart';
 import 'screens_google.dart';
@@ -79,6 +80,7 @@ final List<Mod> mods = [
   Mod('ocr', 'قراءة الفواتير بالكاميرا OCR|Invoice OCR', 'more', 'any', Icons.document_scanner, null, reason: 'يحتاج مكتبة OCR وصلاحية الكاميرا|Needs an OCR library and camera permission'),
   Mod('voice', 'الأوامر الصوتية|Voice commands', 'more', 'any', Icons.mic, null, reason: 'يحتاج خدمة تعرّف صوتي|Needs a speech recognition service'),
   Mod('scan', 'ماسح الباركود بالكاميرا|Camera barcode scanner', 'trade', 'trade', Icons.qr_code_scanner, () => const ScanLookupScreen()),
+  Mod('account', 'حساب ASM (دخول/تسجيل)|ASM account', 'more', 'any', Icons.account_circle, () => const AccountScreen()),
   Mod('sync', 'حساب Google ونسخ Drive|Google & Drive backup', 'more', 'system', Icons.cloud_sync, () => const GoogleScreen()),
   Mod('bio', 'بصمة الإصبع|Biometrics', 'more', 'any', Icons.fingerprint, null, reason: 'غير مفعّلة في هذا الإصدار (يعمل PIN)|Not enabled in this build (PIN works)'),
   Mod('esign', 'التوقيع الإلكتروني والمستندات|E-signature & documents', 'more', 'any', Icons.draw, null, reason: 'يحتاج منتقي ملفات وتخزين مستندات|Needs file picker and document storage'),

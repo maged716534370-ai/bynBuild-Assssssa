@@ -31,6 +31,13 @@ jobs:
           cp -r /tmp/keep/lib lib
           cp /tmp/keep/pubspec.yaml pubspec.yaml
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Central backend tests (node)
+        run: |
+          cd central_backend && node --test test.js
+
       - name: Apply Android settings (permissions, label)
         run: |
           python3 - <<'PY'
@@ -43,6 +50,8 @@ jobs:
               s = s.replace('<application', '<queries>\n        <intent>\n            <action android:name="android.intent.action.VIEW"/>\n            <data android:scheme="https"/>\n        </intent>\n    </queries>\n    <application', 1)
           if 'android.permission.CAMERA' not in s:
               s = s.replace('<application', '<uses-permission android:name="android.permission.CAMERA"/>\n    <uses-feature android:name="android.hardware.camera" android:required="false"/>\n    <application', 1)
+          if 'android.permission.RECORD_AUDIO' not in s:
+              s = s.replace('<application', '<uses-permission android:name="android.permission.RECORD_AUDIO"/>\n    <queries>\n        <intent>\n            <action android:name="android.speech.RecognitionService"/>\n        </intent>\n        <intent>\n            <action android:name="android.intent.action.TTS_SERVICE"/>\n        </intent>\n    </queries>\n    <application', 1)
           s = re.sub(r'android:label="[^"]*"', 'android:label="ASM المحاسب العربي"', s, count=1)
           open(p, 'w', encoding='utf-8').write(s)
           PY

@@ -2,11 +2,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/date_symbol_data_local.dart';
+import 'ai_fab.dart';
+import 'central.dart';
 import 'crypto_box.dart';
 import 'db.dart';
 import 'engine.dart';
 import 'google_sync.dart';
 import 'home.dart';
+import 'pin_guard.dart';
+import 'screens_account.dart';
 import 'screens_extra.dart';
 import 'screens_google.dart';
 import 'sync.dart';
@@ -19,6 +23,7 @@ Future<void> main() async {
   await Cfg.load();
   await Vault.load();
   SyncEngine.init();
+  Central.telemetry(); // لا يرسل شيئًا إلا بموافقة المستخدم الصريحة وإذا كان الخادم مُعدًّا
   lang = Cfg.get('lang', 'ar');
   hideBal.value = Cfg.on('hide_bal');
   runApp(const AsmApp());
@@ -51,6 +56,8 @@ class AsmApp extends StatelessWidget {
         }
         final mode = {'light': ThemeMode.light, 'dark': ThemeMode.dark}[Cfg.get('theme', 'system')] ?? ThemeMode.system;
         return MaterialApp(
+          navigatorKey: navKey,
+          navigatorObservers: [AiRouteObserver()],
           debugShowCheckedModeBanner: false,
           title: 'ASM المحاسب العربي',
           locale: Locale(lang),
@@ -59,7 +66,7 @@ class AsmApp extends StatelessWidget {
           theme: th(Brightness.light),
           darkTheme: th(Brightness.dark),
           themeMode: mode,
-          builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(Cfg.num('font', 1.0))), child: child!),
+          builder: (c, child) => MediaQuery(data: MediaQuery.of(c).copyWith(textScaler: TextScaler.linear(Cfg.num('font', 1.0))), child: AiOverlay(child: child!)),
           home: const Root(),
         );
       },
@@ -232,6 +239,8 @@ class _SetupState extends State<SetupScreen> {
                         setState(() => busy = false);
                       }
                     }),
+          const SizedBox(height: 8),
+          TextButton.icon(icon: const Icon(Icons.account_circle), label: Text(t('حساب ASM: دخول/تسجيل (اختياري)|ASM account: sign in / register (optional)')), onPressed: busy ? null : () => go(context, const AccountScreen())),
           const SizedBox(height: 20),
           Center(child: Text(welcomeMessage(), textAlign: TextAlign.center, style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor))),
         ]),
@@ -251,8 +260,6 @@ class _LoginState extends State<LoginScreen> {
   List<Rw> users = [];
   String? uid;
   final pin = TextEditingController();
-  int fails = 0;
-  DateTime? lockedUntil;
 
   @override
   void initState() {
@@ -268,22 +275,29 @@ class _LoginState extends State<LoginScreen> {
   }
 
   Future<void> _login() async {
-    if (lockedUntil != null && DateTime.now().isBefore(lockedUntil!)) {
-      toast(context, t('محاولات كثيرة خاطئة — انتظر قليلًا|Too many wrong attempts — wait a moment'), err: true);
+    final u = users.firstWhere((e) => '${e['id']}' == uid);
+    final id = u['id'] as int;
+    final left = PinGuard.lockLeftSecs(id);
+    if (left > 0) {
+      toast(context, '${t('محاولات كثيرة خاطئة — انتظر|Too many wrong attempts — wait')} $left ${t('ثانية|s')}', err: true);
       return;
     }
-    final u = users.firstWhere((e) => '${e['id']}' == uid);
     final stored = '${u['pin'] ?? ''}';
-    if (stored.isEmpty || stored == hashPin(pin.text.trim())) {
-      Session.user = u;
+    final entered = pin.text.trim();
+    if (PinGuard.verify(stored, entered)) {
+      if (PinGuard.isLegacy(stored)) {
+        // ترقية التجزئة القديمة إلى PBKDF2 بملح دون تغيير PIN المستخدم
+        await DB.db.update('users', {'pin': PinGuard.hash(entered)}, where: 'id=?', whereArgs: [id]);
+      }
+      await PinGuard.registerOk(id);
+      Session.user = (await DB.db.query('users', where: 'id=?', whereArgs: [id])).first;
       await DB.audit(DB.db, 'login', '${u['name']}', '');
       widget.onOk();
     } else {
-      fails++;
       pin.clear();
-      if (fails >= 5) lockedUntil = DateTime.now().add(Duration(seconds: 30 * (fails - 4)));
-      toast(context, t('رمز PIN خاطئ|Wrong PIN') + (fails >= 3 ? ' ($fails)' : ''), err: true);
-      await DB.audit(DB.db, 'login_failed', '${u['name']}', 'attempt $fails');
+      final f = await PinGuard.registerFail(id);
+      toast(context, t('رمز PIN خاطئ|Wrong PIN') + (f >= 3 ? ' ($f)' : ''), err: true);
+      await DB.audit(DB.db, 'login_failed', '${u['name']}', 'attempt $f');
     }
   }
 
